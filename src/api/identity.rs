@@ -369,7 +369,17 @@ async fn sso_login(
 
             let mut device = get_device(&data, conn, &user).await?;
 
-            let twofactor_token = if user_infos.should_skip_2fa() {
+            // GS hardening of PR #7749 (see GS-REVIEW.md): skip Vaultwarden 2FA only for an SSO identity that is
+            // already linked to this account, and only if the account has Vaultwarden 2FA. The first login that
+            // links an account by email, and accounts without 2FA (organization 2FA policy check), keep the normal path.
+            let skip_2fa = sso_user.is_some()
+                && user_infos.should_skip_2fa()
+                && !TwoFactor::find_by_user(&user.uuid, conn).await.is_empty();
+            let twofactor_token = if skip_2fa {
+                info!(
+                    "SSO login of {} skipped Vaultwarden 2FA (IdP amr: {:?}, acr: {:?})",
+                    user.email, user_infos.amr, user_infos.acr
+                );
                 None
             } else {
                 twofactor_auth(&mut user, &data, &mut device, ip, conn).await?

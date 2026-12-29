@@ -930,8 +930,8 @@ make_config! {
         sso_2fa_skip:                   String, true,   def,    "false".to_owned();
         /// SSO 2FA ACR |> Exact issuer-specific ACR value requested and accepted as MFA for `SSO_2FA_SKIP=auto`
         sso_2fa_acr:                    String, true,   def,    String::new();
-        /// SSO 2FA AMR values |> Comma-separated exact AMR values accepted as MFA for `SSO_2FA_SKIP=auto`; `otp` also requires `pwd`
-        sso_2fa_amr:                    String, true,   def,    "mfa,otp,fido2,webauthn,hwk".to_owned();
+        /// SSO 2FA AMR values |> Comma-separated exact AMR values accepted as MFA for `SSO_2FA_SKIP=auto` (empty = none; `otp` also requires `pwd`; `pwd` is rejected)
+        sso_2fa_amr:                    String, true,   def,    String::new();
         /// Log all tokens |> `LOG_LEVEL=debug` or `LOG_LEVEL=info,vaultwarden::sso=debug` is required
         sso_debug_tokens:               bool,   true,   def,    false;
     },
@@ -1246,6 +1246,11 @@ fn validate_config(cfg: &ConfigItems, on_update: bool) -> Result<(), Error> {
 
     if !matches!(cfg.sso_2fa_skip.as_str(), "false" | "true" | "auto") {
         err!("`SSO_2FA_SKIP` must be one of: false, true, auto");
+    }
+
+    // GS hardening: a password alone is not a second factor.
+    if cfg.sso_2fa_amr.split(',').map(str::trim).any(|v| v.eq_ignore_ascii_case("pwd")) {
+        err!("`SSO_2FA_AMR` must not contain `pwd`");
     }
 
     if cfg._enable_yubico {
