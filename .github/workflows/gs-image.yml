@@ -1,0 +1,64 @@
+# Gehrmann Solutions fork: build the Debian image of this branch (tag 1.38.0 + upstream PR #7749)
+# for linux/amd64 and push it to ghcr.io/gehrmannsolutions/vaultwarden. Pinned actions as in upstream release.yml.
+name: GS image
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "gs/**"
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: Build and push (debian, amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/gehrmannsolutions/vaultwarden
+      VW_VERSION: 1.38.0-gs.1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        shell: bash
+        env:
+          SHA: ${{ github.sha }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          docker buildx build \
+            --platform linux/amd64 \
+            --file docker/Dockerfile.debian \
+            --build-arg "VW_VERSION=${VW_VERSION}" \
+            --label "org.opencontainers.image.source=${REPO_URL}" \
+            --label "org.opencontainers.image.revision=${SHA}" \
+            --label "org.opencontainers.image.version=${VW_VERSION}" \
+            --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
+            --provenance=mode=max \
+            --sbom=true \
+            --tag "${IMAGE}:${VW_VERSION}" \
+            --tag "${IMAGE}:sha-${SHA::12}" \
+            --push \
+            .
+          docker buildx imagetools inspect "${IMAGE}:${VW_VERSION}"
